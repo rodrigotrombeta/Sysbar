@@ -234,6 +234,7 @@ struct ClaudeStatsPanel: View {
                 ForEach(Array(accounts.enumerated()), id: \.element.account) { index, usage in
                     if index > 0 { Divider().padding(.vertical, 2) }
                     if accounts.count > 1 { ClaudeAccountTitle(usage: usage) }
+                    ClaudeAccountStatus(model: model, usage: usage)
                     ClaudeWindowRow(title: tr("5-hour limit", "Limite de 5 horas"), window: usage.fiveHour, color: claudeFiveColor)
                     ClaudeWindowRow(title: tr("Weekly limit", "Limite semanal"), window: usage.sevenDay, color: claudeWeekColor)
                     ClaudeLimitChart(usage: usage, height: 70, showLegend: false)
@@ -295,6 +296,7 @@ struct ClaudeDetail: View {
                 ForEach(Array(accounts.enumerated()), id: \.element.account) { index, usage in
                     if index > 0 { Divider().padding(.vertical, 2) }
                     if accounts.count > 1 { ClaudeAccountTitle(usage: usage) }
+                    ClaudeAccountStatus(model: model, usage: usage)
                     ClaudeWindowRow(title: tr("5-hour limit", "Limite de 5 horas"), window: usage.fiveHour, color: claudeFiveColor)
                     ClaudeWindowRow(title: tr("Weekly limit", "Limite semanal"), window: usage.sevenDay, color: claudeWeekColor)
                     SectionTitle(text: tr("Usage vs. time in each window", "Uso vs. tempo em cada janela"))
@@ -333,6 +335,35 @@ private struct ClaudeUpdatedRow: View {
             .buttonStyle(.borderless)
             .help(tr("Re-read Claude Code's latest reading and recompute the pace. New readings arrive when Claude Code updates its status line (while you use it).",
                      "Relê a última leitura do Claude Code e recalcula o ritmo. Leituras novas chegam quando o Claude Code atualiza a linha de status (enquanto você o usa)."))
+        }
+    }
+}
+
+/// Under an account whose numbers aren't current: why (the fetch's error)
+/// and how old they are, so stale limits never pass for live ones.
+private struct ClaudeAccountStatus: View {
+    let model: AppModel
+    let usage: ClaudeUsage
+    /// Automatic fetches run every 5 minutes; older than three of them is stale.
+    static let staleAfter: TimeInterval = 3 * ClaudeUsageFetcher.interval
+
+    var body: some View {
+        let error = model.claudeAccountErrors[usage.account]
+        let stale = Date().timeIntervalSince(usage.updatedAt) > Self.staleAfter
+        if error != nil || stale {
+            VStack(alignment: .leading, spacing: 1) {
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color(nsColor: .systemRed))
+                }
+                if stale {
+                    Text(tr("Not current: last reading \(usage.updatedAt.formatted(.relative(presentation: .named)))",
+                            "Desatualizado: última leitura \(usage.updatedAt.formatted(.relative(presentation: .named)))"))
+                        .foregroundStyle(Color(nsColor: .systemOrange))
+                }
+            }
+            .font(.system(size: 10.5))
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

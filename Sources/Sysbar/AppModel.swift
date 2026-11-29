@@ -57,6 +57,8 @@ final class AppModel {
 
     /// Status of the fetch from Anthropic (Settings shows it).
     var claudeFetchStatus: ClaudeUsageFetcher.Status = .idle
+    /// Per-account fetch errors ("" = default login).
+    var claudeAccountErrors: [String: String] = [:]
     @ObservationIgnored var fetchClaude: () -> Void = {}
 
     /// Page shown by the panels that aren't tied to one page; remembered,

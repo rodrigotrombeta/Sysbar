@@ -295,6 +295,8 @@ final class MetricsExporter {
             }
         }
         out.gauge("sysbar_claude_limit_used_percent", "Claude Code limit used, 0-100.", limits)
+        out.gauge("sysbar_claude_last_reading_seconds", "When the limits were last read, Unix seconds.",
+                  s.claudeAccounts.map { (["account": ClaudeUsageStore.displayName($0)], $0.updatedAt.timeIntervalSince1970) })
         out.gauge("sysbar_claude_limit_resets_at_seconds", "When the limit resets, Unix seconds.", resets)
 
         let p = model.processes

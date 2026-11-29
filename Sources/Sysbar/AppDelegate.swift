@@ -97,7 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model.claudeFetchStatus = status
             if case .ok = status { self.model.refreshClaudeFromDisk() }
         }
-        model.fetchClaude = { [weak self] in self?.claudeFetcher.fetch() }
+        claudeFetcher.onAccountErrors = { [weak self] errors in self?.model.claudeAccountErrors = errors }
+        model.fetchClaude = { [weak self] in self?.claudeFetcher.fetch(force: true) }
         model.pagesChanged = { [weak self] in self?.syncEdgePanels() }
         syncEdgePanels()
 
