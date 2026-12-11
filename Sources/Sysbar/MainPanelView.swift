@@ -793,8 +793,8 @@ private struct ClaudeConnectionRow: View {
                    isOn: Binding(get: { Settings.claudeFetch },
                                  set: { Settings.claudeFetch = $0; if $0 { model.fetchClaude() } }))
                 .toggleStyle(.checkbox)
-            Text(tr("Uses Claude Code's login (macOS asks once to let Sysbar read it from the Keychain) to ask api.anthropic.com for the 5-hour and weekly limits, like /usage does. The login is never stored by Sysbar.",
-                    "Usa o login do Claude Code (o macOS pede uma vez para o Sysbar lê-lo no Chaves) para consultar os limites de 5 horas e semanal em api.anthropic.com, como o /usage faz. O Sysbar não guarda o login."))
+            Text(tr("Uses Claude Code's login from the Keychain (read with the same tool Claude Code uses, so macOS doesn't ask for a password) to ask api.anthropic.com for the 5-hour and weekly limits, like /usage does. An expired login is renewed and saved back in the Keychain only.",
+                    "Usa o login do Claude Code no Chaves (lido com a mesma ferramenta que o Claude Code usa, então o macOS não pede senha) para consultar os limites de 5 horas e semanal em api.anthropic.com, como o /usage faz. Um login expirado é renovado e salvo de volta apenas no Chaves."))
                 .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if Settings.claudeFetch {

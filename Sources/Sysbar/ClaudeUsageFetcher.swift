@@ -1,10 +1,11 @@
 // Fetches the Claude limits straight from Anthropic, like Claude Code's
 // `/usage` command: GET api.anthropic.com/api/oauth/usage with Claude Code's
 // own login (its OAuth access token in the "Claude Code-credentials"
-// Keychain item; macOS asks once whether Sysbar may read it). Works whether
+// Keychain item, read with /usr/bin/security, so macOS doesn't prompt). Works whether
 // Claude Code runs in a terminal, an editor or another app.
 //
-// The token is read from the Keychain once per launch (kept in memory only,
+// The token is read from the Keychain (through /usr/bin/security, like
+// Claude Code) once per launch (kept in memory only,
 // read again if Anthropic answers 401) and sent only to api.anthropic.com;
 // it is never logged or written anywhere but its own Keychain item.
 // Claude Code renews the token (about every 9 hours) only while it runs, so
@@ -284,25 +285,63 @@ final class ClaudeUsageFetcher {
         return (token, oauth["subscriptionType"] as? String, expires)
     }
 
+    // The Keychain is used through /usr/bin/security, the same tool Claude
+    // Code uses, never through the Security API: the item's access list and
+    // partition list already allow that tool, so macOS never asks for the
+    // password, also not after a Sysbar update (an unsigned app looks new to
+    // the Keychain at every build) or after Claude Code saves a renewed token.
+
     /// Claude Code's whole Keychain item (JSON).
     nonisolated private static func keychainItem(service: String) -> [String: Any]? {
+        guard let out = securityTool(["find-generic-password", "-s", service, "-w"]), !out.isEmpty else { return nil }
+        let text = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+    }
+
+    /// Saves the item like Claude Code does (`security -i`, so the secret is
+    /// passed on stdin, never as an argument), then reads it back to check.
+    nonisolated private static func saveKeychainItem(_ item: [String: Any], service: String) -> Bool {
+        guard let data = try? JSONSerialization.data(withJSONObject: item, options: [.withoutEscapingSlashes]),
+              let account = keychainAccount(service: service),
+              !account.contains("\""), !service.contains("\"") else { return false }
+        let hex = data.map { String(format: "%02x", $0) }.joined()
+        _ = securityTool(["-i"], input: "add-generic-password -U -a \"\(account)\" -s \"\(service)\" -X \"\(hex)\"\n")
+        let saved = (keychainItem(service: service)?["claudeAiOauth"] as? [String: Any])?["accessToken"] as? String
+        return saved != nil && saved == (item["claudeAiOauth"] as? [String: Any])?["accessToken"] as? String
+    }
+
+    /// The item's account name (attributes only: no password prompt).
+    nonisolated private static func keychainAccount(service: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecReturnData as String: true,
+            kSecReturnAttributes as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return (item as? [String: Any])?[kSecAttrAccount as String] as? String
     }
 
-    /// Replaces only the item's data, so its access list (Claude Code's
-    /// access) stays as it is.
-    nonisolated private static func saveKeychainItem(_ item: [String: Any], service: String) -> Bool {
-        guard let data = try? JSONSerialization.data(withJSONObject: item, options: [.withoutEscapingSlashes]) else { return false }
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
-        return SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecSuccess
+    /// Runs /usr/bin/security; nil if it fails or takes over 30 s.
+    nonisolated private static func securityTool(_ arguments: [String], input: String? = nil) -> Data? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        let output = Pipe(), stdin = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = input == nil ? FileHandle.nullDevice : stdin
+        do { try process.run() } catch { return nil }
+        let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: timer)
+        if let input {
+            try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+            try? stdin.fileHandleForWriting.close()
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        timer.cancel()
+        return process.terminationStatus == 0 ? data : nil
     }
 }
